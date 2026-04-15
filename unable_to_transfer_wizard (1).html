@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unable to Transfer — Troubleshooting Wizard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #fff; color: #1a1a1a; padding: 2rem; max-width: 600px; margin: 0 auto; }
+  .tree { display: flex; flex-direction: column; }
+  .node-wrap { display: flex; align-items: flex-start; }
+  .connector-col { display: flex; flex-direction: column; align-items: center; width: 32px; flex-shrink: 0; }
+  .v-line { width: 2px; background: #e0ddd6; flex: 1; min-height: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #b4b2a9; flex-shrink: 0; margin: 4px 0; }
+  .dot.active { background: #185FA5; }
+  .dot.answered { background: #1D9E75; }
+  .dot.result-dot { background: #185FA5; }
+  .node-content { flex: 1; padding-bottom: 6px; }
+  .q-card { border-radius: 10px; border: 1.5px solid #e0ddd6; background: #fff; padding: 14px 16px; margin-bottom: 4px; }
+  .q-card.active { border-color: #185FA5; background: #E6F1FB; }
+  .q-label { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #5F5E5A; margin-bottom: 6px; }
+  .q-card.active .q-label { color: #185FA5; }
+  .q-text { font-size: 15px; font-weight: 500; color: #1a1a1a; margin-bottom: 4px; }
+  .q-card.active .q-text { color: #042C53; }
+  .q-note { font-size: 12px; color: #5F5E5A; margin-top: 6px; line-height: 1.5; }
+  .q-card.active .q-note { color: #185FA5; }
+  .note-list { margin: 6px 0 0 0; padding-left: 16px; font-size: 12px; color: #5F5E5A; line-height: 1.6; }
+  .q-card.active .note-list { color: #185FA5; }
+  .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .opt-btn { background: #fff; border: 1.5px solid #378ADD; border-radius: 8px; padding: 8px 14px; font-size: 13px; color: #042C53; font-weight: 500; text-align: left; cursor: pointer; transition: all 0.12s; }
+  .opt-btn:hover { background: #185FA5; border-color: #185FA5; color: #fff; }
+  .answer-pill { display: inline-flex; align-items: center; gap: 6px; background: #EAF3DE; border: 1px solid #C0DD97; border-radius: 20px; padding: 4px 12px; font-size: 13px; color: #27500A; font-weight: 500; margin-top: 6px; cursor: pointer; }
+  .answer-pill:hover { background: #C0DD97; }
+  .undo-x { font-size: 14px; color: #3B6D11; }
+  .result-card { border-radius: 12px; padding: 18px 20px; margin-top: 4px; }
+  .result-orange { background: #FAEEDA; border: 1.5px solid #EF9F27; }
+  .result-blue { background: #E6F1FB; border: 1.5px solid #378ADD; }
+  .result-red { background: #FCEBEB; border: 1.5px solid #E24B4A; }
+  .result-purple { background: #EEEDFE; border: 1.5px solid #7F77DD; }
+  .result-teal { background: #E1F5EE; border: 1.5px solid #1D9E75; }
+  .result-gray { background: #F1EFE8; border: 1.5px solid #B4B2A9; }
+  .result-title { font-size: 18px; font-weight: 500; margin-bottom: 6px; }
+  .rc-orange .result-title { color: #633806; }
+  .rc-blue .result-title { color: #0C447C; }
+  .rc-red .result-title { color: #A32D2D; }
+  .rc-purple .result-title { color: #3C3489; }
+  .rc-teal .result-title { color: #085041; }
+  .rc-gray .result-title { color: #444441; }
+  .result-desc { font-size: 13px; line-height: 1.6; margin-top: 4px; }
+  .rc-orange .result-desc { color: #854F0B; }
+  .rc-blue .result-desc { color: #185FA5; }
+  .rc-red .result-desc { color: #791F1F; }
+  .rc-purple .result-desc { color: #534AB7; }
+  .rc-teal .result-desc { color: #0F6E56; }
+  .rc-gray .result-desc { color: #5F5E5A; }
+  .result-list { margin: 8px 0 0 0; padding-left: 16px; font-size: 13px; line-height: 1.7; }
+  .rc-orange .result-list { color: #854F0B; }
+  .rc-blue .result-list { color: #185FA5; }
+  .rc-red .result-list { color: #791F1F; }
+  .rc-purple .result-list { color: #534AB7; }
+  .rc-teal .result-list { color: #0F6E56; }
+  .rc-gray .result-list { color: #5F5E5A; }
+  .restart-btn { margin-top: 14px; background: transparent; border: 1px solid #b4b2a9; border-radius: 8px; padding: 7px 16px; font-size: 13px; color: #5F5E5A; cursor: pointer; display: block; }
+  .restart-btn:hover { background: #f1efe8; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+  .fade-in { animation: fadeIn 0.22s ease forwards; }
+</style>
+</head>
+<body>
+<div class="tree" id="tree"></div>
+<script>
+const flow = {
+  account_status: {
+    q: 'What is the account status in Palla Tool?',
+    note: 'Always start here — check Account Status first.',
+    opts: [
+      { l: 'Active', n: 'user_risks_active' },
+      { l: 'Blocked', n: 'result_blocked' },
+      { l: 'Forbidden', n: 'result_forbidden' },
+      { l: 'Manual Block', n: 'result_manual_block' },
+    ]
+  },
+  user_risks_active: {
+    q: 'Are there any active risks on the account?',
+    note: 'Check User Risks — sorted alphabetically, verify by date & time. Even if not blocked, a risk may explain the transfer failure.',
+    opts: [
+      { l: 'Yes, there is a blocking risk', n: 'result_risk_active' },
+      { l: 'Non-blocking risk or no risks', n: 'transfer_limits' },
+    ]
+  },
+  transfer_limits: {
+    q: 'Has the user hit their transfer limit?',
+    note: 'Identify user level, calculate total sent vs limit, check Posthog for attempted amount.',
+    opts: [
+      { l: 'Yes, limit reached', n: 'result_limit' },
+      { l: 'No', n: 'kyc_status' },
+    ]
+  },
+  kyc_status: {
+    q: 'What is the KYC status?',
+    note: 'At least 1 completed KYC → user should be able to transfer. If both failed → investigate KYC2 failure reason.',
+    opts: [
+      { l: 'At least 1 KYC completed', n: 'payment_methods' },
+      { l: 'Both KYC1 and KYC2 failed', n: 'result_kyc_fail' },
+      { l: 'KYC pending', n: 'result_kyc_pending' },
+    ]
+  },
+  payment_methods: {
+    q: 'Are the payment methods valid?',
+    note: 'Check card status: not expired, active.',
+    opts: [
+      { l: 'Card expired or inactive', n: 'result_card_issue' },
+      { l: 'Payment methods look fine', n: 'duplicates' },
+    ]
+  },
+  duplicates: {
+    q: 'Are there duplicate accounts?',
+    note: 'Review Duplicates section. Confirm with user which account they are using.',
+    opts: [
+      { l: 'Yes, duplicate found', n: 'result_forbidden' },
+      { l: 'No duplicates', n: 'transfer_history' },
+    ]
+  },
+  transfer_history: {
+    q: 'Are there PUSH errors in the transfer history?',
+    note: "Go to User Transfers. PUSH errors = issue on the receiver's side.",
+    opts: [
+      { l: 'Yes, PUSH errors found', n: 'result_push_error' },
+      { l: 'No PUSH errors', n: 'receiver_check' },
+    ]
+  },
+  receiver_check: {
+    q: 'Is the receiver account OK?',
+    note: 'Verify receiver status and open the receiver link.',
+    opts: [
+      { l: 'Receiver link expired or invalid', n: 'result_receiver_link' },
+      { l: 'Receiver is manually blocked', n: 'result_receiver_blocked' },
+      { l: 'Receiver triggered relationship risk', n: 'result_receiver_risk' },
+      { l: 'Receiver looks fine', n: 'otp_check' },
+    ]
+  },
+  otp_check: {
+    q: 'Is the user reporting OTP or phone issues?',
+    opts: [
+      { l: 'OTP not received', n: 'result_otp' },
+      { l: 'Phone number already registered', n: 'result_phone_registered' },
+      { l: 'No OTP/phone issues', n: 'result_escalate' },
+    ]
+  },
+  result_blocked: {
+    result: true, cls: 'red', rc: 'rc-red',
+    title: 'Account blocked — blocking risk active',
+    desc: 'Account is blocked due to a blocking risk. Identify which risk is causing it:',
+    list: [
+      '3DS: 3 failed auth attempts in 24h — user must wait or retry',
+      'CARD_AVS_FAIL: 3 attempts in 24h — address mismatch',
+      'CARD_CVV_FAIL: 3 instant failures — card may need to be re-added',
+      'Card Change: 3 card updates in 7 days',
+      'TX_FRAUDRESP / TX_INSUFFICIENTFUNDS: 3 attempts in 24h — check bank status',
+      'KYC2_ADDRESS_MISMATCH / DISALLOWED_COUNTRY: lifetime block — investigate KYC',
+      'OFAC HIT: compliance restriction — escalate immediately',
+    ]
+  },
+  result_risk_active: {
+    result: true, cls: 'orange', rc: 'rc-orange',
+    title: 'Blocking risk present — account still active',
+    desc: 'The account is active but a risk is preventing the transfer. Identify the specific risk:',
+    list: [
+      '3DS: 3 failed auth attempts in 24h',
+      'CARD_AVS_FAIL: address mismatch, 3 attempts in 24h',
+      'CARD_CVV_FAIL: 3 instant CVV failures',
+      'TX_FRAUDRESP / TX_INSUFFICIENTFUNDS: bank declined, 3 attempts in 24h',
+      'KYC2_ADDRESS_MISMATCH / DISALLOWED_COUNTRY: lifetime block',
+      'OFAC HIT: compliance restriction — escalate immediately',
+    ]
+  },
+  result_forbidden: {
+    result: true, cls: 'orange', rc: 'rc-orange',
+    title: 'Forbidden — likely duplicate account',
+    desc: 'Account is marked as Forbidden. This usually indicates a duplicate account.',
+    list: [
+      'Review the Duplicates section',
+      'Confirm with user which account they are using',
+      'Follow the duplicate account process',
+    ]
+  },
+  result_manual_block: {
+    result: true, cls: 'red', rc: 'rc-red',
+    title: 'Manual block active',
+    desc: 'Account has a manual block applied.',
+    list: ['Follow the manual block process to investigate and resolve']
+  },
+  result_limit: {
+    result: true, cls: 'orange', rc: 'rc-orange',
+    title: 'Transfer limit reached',
+    desc: 'The user has reached their transfer limit for their current level.',
+    list: [
+      'Inform user of their current limit',
+      'Advise on how to upgrade level if eligible',
+    ]
+  },
+  result_kyc_fail: {
+    result: true, cls: 'purple', rc: 'rc-purple',
+    title: 'Both KYCs failed',
+    desc: 'Neither KYC1 nor KYC2 passed. Investigate KYC2 failure reason:',
+    list: [
+      'Name mismatch',
+      'DOB mismatch',
+      'Risk check fail',
+      'ID type issue',
+      'Selfie check failed',
+      'Elderly risk',
+    ]
+  },
+  result_kyc_pending: {
+    result: true, cls: 'purple', rc: 'rc-purple',
+    title: 'KYC pending',
+    desc: 'Follow the KYC pending process.',
+  },
+  result_card_issue: {
+    result: true, cls: 'orange', rc: 'rc-orange',
+    title: 'Payment method issue',
+    desc: 'Ask the user to update their card.',
+  },
+  result_push_error: {
+    result: true, cls: 'teal', rc: 'rc-teal',
+    title: "PUSH error — receiver's side failure",
+    desc: "The transfer failed due to an issue on the receiver's side. The root cause is a PUSH error.",
+    list: [
+      "Inform the user the issue is on the receiver's end",
+      'Investigate the receiver account for further details',
+    ]
+  },
+  result_receiver_link: {
+    result: true, cls: 'teal', rc: 'rc-teal',
+    title: 'Receiver link expired or invalid',
+    desc: 'Inform the user to tell the receiver to create a new link.',
+  },
+  result_receiver_blocked: {
+    result: true, cls: 'red', rc: 'rc-red',
+    title: 'Receiver manually blocked',
+    desc: 'The receiver account has a manual block.',
+    list: ['Follow the manual block process for the receiver account']
+  },
+  result_receiver_risk: {
+    result: true, cls: 'orange', rc: 'rc-orange',
+    title: 'Receiver relationship risk',
+    desc: 'The receiver triggered a relationship risk. This happens when:',
+    list: [
+      'Receiver shared their link with multiple users',
+      '3 accounts were created within 24h using the same receiver link',
+      'Follow the relationship risk process to resolve',
+    ]
+  },
+  result_otp: {
+    result: true, cls: 'blue', rc: 'rc-blue',
+    title: 'OTP not received',
+    desc: 'This is not a system issue.',
+    list: [
+      'Provide standard OTP troubleshooting steps to the user',
+      'Check phone number is correct',
+      'Ask user to check spam/SMS filters',
+    ]
+  },
+  result_phone_registered: {
+    result: true, cls: 'blue', rc: 'rc-blue',
+    title: 'Phone number already registered',
+    desc: 'The phone number is linked to another account.',
+    list: [
+      'Ask user for their phone number',
+      'Identify the correct account linked to that number',
+      'Educate user on logging into the correct account',
+    ]
+  },
+  result_escalate: {
+    result: true, cls: 'gray', rc: 'rc-gray',
+    title: 'No clear cause found — escalate',
+    desc: 'All steps have been checked with no clear root cause identified.',
+    list: [
+      'Document all findings from each step',
+      'Escalate to the appropriate team with full investigation notes',
+    ]
+  },
+};
+
+let steps = [{ key:'account_status', answer:null }];
+
+function undo(idx) {
+  steps = steps.slice(0, idx + 1);
+  steps[idx].answer = null;
+  render();
+}
+function choose(stepIdx, optIdx) {
+  const node = flow[steps[stepIdx].key];
+  const opt = node.opts[optIdx];
+  steps[stepIdx].answer = opt.l;
+  steps.push({ key: opt.n, answer: null });
+  render();
+}
+function restart() {
+  steps = [{ key:'account_status', answer:null }];
+  render();
+}
+
+function render() {
+  const tree = document.getElementById('tree');
+  let html = '';
+  steps.forEach((step, idx) => {
+    const node = flow[step.key];
+    const isLast = idx === steps.length - 1;
+    const hasAnswer = step.answer !== null;
+    const dotClass = node.result ? 'dot result-dot' : (hasAnswer ? 'dot answered' : (isLast ? 'dot active' : 'dot'));
+
+    html += `<div class="fade-in"><div class="node-wrap">`;
+    html += `<div class="connector-col">`;
+    if (idx > 0) html += `<div class="v-line"></div>`;
+    html += `<div class="${dotClass}"></div>`;
+    if (!isLast) html += `<div class="v-line"></div>`;
+    html += `</div><div class="node-content">`;
+
+    if (node.result) {
+      html += `<div class="result-card result-${node.cls} ${node.rc} fade-in">`;
+      html += `<div class="result-title">${node.title}</div>`;
+      html += `<div class="result-desc">${node.desc}</div>`;
+      if (node.list) {
+        html += `<ul class="result-list">`;
+        node.list.forEach(i => html += `<li>${i}</li>`);
+        html += `</ul>`;
+      }
+      html += `<button class="restart-btn" onclick="restart()">Start over</button>`;
+      html += `</div>`;
+    } else {
+      const cardClass = isLast && !hasAnswer ? 'q-card active' : 'q-card';
+      html += `<div class="${cardClass}">`;
+      html += `<div class="q-label">Step ${idx + 1}</div>`;
+      html += `<div class="q-text">${node.q}</div>`;
+      if (node.note) html += `<div class="q-note">${node.note}</div>`;
+      if (node.noteList) {
+        html += `<ul class="note-list">`;
+        node.noteList.forEach(i => html += `<li>${i}</li>`);
+        html += `</ul>`;
+      }
+      if (hasAnswer) {
+        html += `<div class="answer-pill" onclick="undo(${idx})" title="Click to change"><span>${step.answer}</span><span class="undo-x"> &#x2715;</span></div>`;
+      } else {
+        html += `<div class="opts">`;
+        node.opts.forEach((opt, oi) => {
+          html += `<button class="opt-btn" onclick="choose(${idx},${oi})">${opt.l}</button>`;
+        });
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div></div></div>`;
+  });
+  tree.innerHTML = html;
+  tree.lastElementChild && tree.lastElementChild.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+render();
+</script>
+</body>
+</html>
